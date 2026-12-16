@@ -126,6 +126,8 @@ private fun MembersSummary(record: ExtractRecord, snapshot: MemberSnapshot) {
         ListDivider()
         KeyValueRow("部落等级", snapshot.clanLevel.toString())
         ListDivider()
+        KeyValueRow("联赛段位", snapshot.league?.label ?: "未记录")
+        ListDivider()
         KeyValueRow("徽章编码", snapshot.badgeCode.toString())
         ListDivider()
         MemberCountRow(snapshot)

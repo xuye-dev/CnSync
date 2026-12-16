@@ -32,6 +32,7 @@ class ReportBuilder(private val appVersion: String) {
             clanName = snapshot.clanName,
             clanLevel = snapshot.clanLevel,
             badgeCode = snapshot.badgeCode,
+            leagueName = snapshot.league?.apiValue,
             memberCount = snapshot.displayedCount,
             members = snapshot.members.map { ReportMember(it.tag, it.name, it.role.apiValue, it.townHallLevel) },
             extractedAt = iso(extractedAtMillis),

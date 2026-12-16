@@ -38,6 +38,8 @@ internal object GameLayout {
         const val BADGE = 0x10
         const val MEMBER_COUNT = 0x18
         const val LEVEL = 0x48
+        // 段位在基础资料之后单独读取，缺失时仍保留完整成员名单。
+        const val WAR_LEAGUE = 0x70
         const val SIZE = 0x50
     }
 

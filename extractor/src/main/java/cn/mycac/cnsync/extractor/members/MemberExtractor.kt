@@ -6,6 +6,7 @@ import cn.mycac.cnsync.extractor.Outcome
 import cn.mycac.cnsync.extractor.memory.GameMemory
 import cn.mycac.cnsync.extractor.memory.GameReader
 import cn.mycac.cnsync.extractor.memory.Pointers
+import cn.mycac.cnsync.model.ClanLeague
 import cn.mycac.cnsync.model.ClanMember
 import cn.mycac.cnsync.model.ClanRole
 import cn.mycac.cnsync.model.ExtractError
@@ -99,6 +100,8 @@ internal class MemberExtractor(
             badgeCode = badge,
             displayedCount = count,
             members = members,
+            league = memory.read(header + ClanHeader.WAR_LEAGUE, Int.SIZE_BYTES)
+                ?.getInt(0)?.let(ClanLeague::fromMemory),
         )
     }
 }

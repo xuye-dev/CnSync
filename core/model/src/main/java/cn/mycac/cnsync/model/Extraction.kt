@@ -38,6 +38,42 @@ enum class ClanRole(val memoryValue: Int, val apiValue: String, val label: Strin
 }
 
 /**
+ * 国服部落联赛段位，编号取自游戏段位表，与成员个人段位和入部落要求独立。
+ * 明确区分游戏中的未排名和无法识别的编号。
+ */
+@Serializable
+enum class ClanLeague(val memoryValue: Int, val apiValue: String, val label: String) {
+    UNRANKED(0, "Unranked", "未排名"),
+    BRONZE_III(1, "Bronze League III", "铜杯联赛 3"),
+    BRONZE_II(2, "Bronze League II", "铜杯联赛 2"),
+    BRONZE_I(3, "Bronze League I", "铜杯联赛 1"),
+    SILVER_III(4, "Silver League III", "银杯联赛 3"),
+    SILVER_II(5, "Silver League II", "银杯联赛 2"),
+    SILVER_I(6, "Silver League I", "银杯联赛 1"),
+    GOLD_III(7, "Gold League III", "金杯联赛 3"),
+    GOLD_II(8, "Gold League II", "金杯联赛 2"),
+    GOLD_I(9, "Gold League I", "金杯联赛 1"),
+    CRYSTAL_III(10, "Crystal League III", "水晶杯联赛 3"),
+    CRYSTAL_II(11, "Crystal League II", "水晶杯联赛 2"),
+    CRYSTAL_I(12, "Crystal League I", "水晶杯联赛 1"),
+    MASTER_III(13, "Master League III", "大师杯联赛 3"),
+    MASTER_II(14, "Master League II", "大师杯联赛 2"),
+    MASTER_I(15, "Master League I", "大师杯联赛 1"),
+    CHAMPION_III(16, "Champion League III", "冠军杯联赛 3"),
+    CHAMPION_II(17, "Champion League II", "冠军杯联赛 2"),
+    CHAMPION_I(18, "Champion League I", "冠军杯联赛 1"),
+    TITAN_III(19, "Titan League III", "泰坦杯联赛 3"),
+    TITAN_II(20, "Titan League II", "泰坦杯联赛 2"),
+    TITAN_I(21, "Titan League I", "泰坦杯联赛 1"),
+    LEGEND(22, "Legend League", "传奇杯联赛");
+
+    companion object {
+        /** 未收录的编号不上报，避免覆盖服务器已有段位。 */
+        fun fromMemory(value: Int): ClanLeague? = entries.firstOrNull { it.memoryValue == value }
+    }
+}
+
+/**
  * 一次内存扫描的统计，用于记录详情中的排查信息。
  *
  * 字节数为单遍扫描的堆大小，用时包含全部扫描与指针读取。
@@ -62,6 +98,7 @@ data class MemberSnapshot(
     val badgeCode: Long,
     val displayedCount: Int,
     val members: List<ClanMember>,
+    val league: ClanLeague? = null,
 )
 
 /** 成员名单中的一人。 */

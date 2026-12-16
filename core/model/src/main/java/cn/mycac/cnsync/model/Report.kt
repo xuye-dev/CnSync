@@ -14,6 +14,7 @@ data class MembersReportBody(
     @SerialName("clan_name") val clanName: String,
     @SerialName("clan_level") val clanLevel: Int,
     @SerialName("badge_code") val badgeCode: Long,
+    @SerialName("league_name") val leagueName: String? = null,
     @SerialName("member_count") val memberCount: Int,
     val members: List<ReportMember>,
     @SerialName("extracted_at") val extractedAt: String,
