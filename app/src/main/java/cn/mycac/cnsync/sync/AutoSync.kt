@@ -103,7 +103,7 @@ class AutoSync(context: Context, private val app: AppContainer) {
             check(app.game.versionName() == BuildConfig.VERIFIED_GAME_VERSION) { "游戏版本变化，需重新核对页面" }
             check(app.permissions.requestRoot()) { "请先授予助手 root 权限" }
             if (!preview) {
-                check(app.credentials.token() != null) { "请先设置上报凭证" }
+                check(app.credentials.current() != null) { "请先设置上报凭证" }
                 check(app.session.testConnection()?.ok == true) { "设备验证失败，请检查服务器和凭证" }
             }
             // 上次异常留下的恢复标记先单独处理，再记录本次开始时的真实状态。

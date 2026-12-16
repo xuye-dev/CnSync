@@ -1,11 +1,15 @@
 package cn.mycac.cnsync.domain
 
 import cn.mycac.cnsync.data.credential.CredentialStore
+import cn.mycac.cnsync.data.credential.ReportCredential
 import cn.mycac.cnsync.data.network.ApiResult
 import cn.mycac.cnsync.data.network.ReportApi
+import cn.mycac.cnsync.data.network.normalizeServerUrl
 import cn.mycac.cnsync.data.settings.ConnectionCheck
 import cn.mycac.cnsync.data.settings.SettingsStore
 import cn.mycac.cnsync.model.DeviceInfo
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** 凭证验证结果。 */
 sealed interface VerifyResult {
@@ -30,13 +34,19 @@ class DeviceSession(
     private val settings: SettingsStore,
 ) {
 
-    /** 验证并保存凭证。 */
-    suspend fun verifyAndSave(raw: String): VerifyResult {
+    // 串行更新设备信息，避免旧站点的连接测试覆盖新配置。
+    private val lock = Mutex()
+
+    /** 用本次输入的凭证验证目标站点，通过后再一起保存。 */
+    suspend fun verifyAndSave(address: String, raw: String): VerifyResult = lock.withLock {
+        val server = normalizeServerUrl(address)
+            ?: return VerifyResult.Unreachable("请填写完整的 HTTPS 服务器地址，去掉账号、参数和页面锚点")
         val token = raw.trim()
         if (!CredentialStore.TOKEN_PATTERN.matches(token)) return VerifyResult.Invalid
-        return when (val result = api.device(token)) {
+        val credential = ReportCredential(server, token)
+        when (val result = api.device(credential)) {
             is ApiResult.Success -> {
-                credentials.save(token)
+                credentials.save(credential)
                 settings.setDevice(result.value)
                 settings.setConnection(ConnectionCheck(true, result.latencyMillis, "连接正常", System.currentTimeMillis()))
                 VerifyResult.Saved(result.value)
@@ -46,9 +56,9 @@ class DeviceSession(
     }
 
     /** 用已保存的凭证测试连接并刷新设备信息，返回本次结果。 */
-    suspend fun testConnection(): ConnectionCheck? {
-        val token = credentials.token() ?: return null
-        val check = when (val result = api.device(token)) {
+    suspend fun testConnection(): ConnectionCheck? = lock.withLock {
+        val credential = credentials.current() ?: return null
+        val check = when (val result = api.device(credential)) {
             is ApiResult.Success -> {
                 settings.setDevice(result.value)
                 ConnectionCheck(true, result.latencyMillis, "连接正常", System.currentTimeMillis())
@@ -61,11 +71,11 @@ class DeviceSession(
             )
         }
         settings.setConnection(check)
-        return check
+        check
     }
 
     /** 清除凭证与设备信息。 */
-    suspend fun clear() {
+    suspend fun clear() = lock.withLock {
         credentials.clear()
         settings.setDevice(null)
     }

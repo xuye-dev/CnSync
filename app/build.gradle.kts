@@ -12,9 +12,6 @@ val keystoreProps = Properties().apply {
     val file = keystoreDir.resolve("keystore.properties")
     if (file.exists()) file.inputStream().use(::load)
 }
-// 上报服务器默认是本站，测试时可用 -PserverUrl=http://127.0.0.1:8080 覆盖（配合 adb reverse）。
-val defaultServer = "https://mycac.cn"
-val serverUrl = (findProperty("serverUrl") as String?) ?: defaultServer
 
 android {
     namespace = "cn.mycac.cnsync"
@@ -28,10 +25,8 @@ android {
         applicationId = "cn.mycac.cnsync"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 3
-        versionName = "1.0.2"
-        buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
-        buildConfigField("boolean", "USES_DEFAULT_SERVER", (serverUrl == defaultServer).toString())
+        versionCode = 4
+        versionName = "1.0.3"
         // 内存结构最近一次核对时的国服游戏版本。
         buildConfigField("String", "VERIFIED_GAME_VERSION", "\"19.100.1\"")
     }

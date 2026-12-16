@@ -21,6 +21,12 @@ import javax.crypto.spec.GCMParameterSpec
 private val Context.credentialStore: DataStore<Preferences> by preferencesDataStore(name = "credential")
 
 /**
+ * 一次请求使用同一份地址和凭证，防止切换服务器时交叉发送。
+ * 保持普通类的默认字符串表示，避免打印凭证明文。
+ */
+class ReportCredential(val serverUrl: String, internal val token: String)
+
+/**
  * 上报凭证的加密保存。
  *
  * 凭证用 Android Keystore 中不可导出的 AES-GCM 密钥加密后存放；对外只暴露脱敏提示，
@@ -30,14 +36,19 @@ class CredentialStore(context: Context) {
 
     private val store = context.applicationContext.credentialStore
 
-    /** 已保存凭证的脱敏提示，未保存时为空。 */
-    val hint: Flow<String?> = store.data.map { it[HINT] }
+    /** 未设置时地址为空，旧版没有站点信息的凭证不能自动发往新地址。 */
+    val serverUrl: Flow<String> = store.data.map { it[SERVER].orEmpty() }
+
+    /** 仅展示已有配套服务器的凭证提示。 */
+    val hint: Flow<String?> = store.data.map { if (it[SERVER].isNullOrBlank()) null else it[HINT] }
 
     /** 加密保存新凭证并覆盖旧凭证。 */
-    suspend fun save(token: String) {
+    suspend fun save(credential: ReportCredential) {
+        val token = credential.token
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
         store.edit {
+            it[SERVER] = credential.serverUrl
             it[CIPHER_TEXT] = Base64.encodeToString(encrypted, Base64.NO_WRAP)
             it[IV] = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
             it[HINT] = hintOf(token)
@@ -45,14 +56,16 @@ class CredentialStore(context: Context) {
     }
 
     /** 解密取出凭证；未保存或密钥失效时返回空。 */
-    suspend fun token(): String? {
+    suspend fun current(): ReportCredential? {
         val prefs = store.data.first()
+        val server = prefs[SERVER]?.takeIf { it.isNotBlank() } ?: return null
         val cipherText = prefs[CIPHER_TEXT] ?: return null
         val iv = prefs[IV] ?: return null
         return runCatching {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, Base64.decode(iv, Base64.NO_WRAP)))
-            String(cipher.doFinal(Base64.decode(cipherText, Base64.NO_WRAP)), Charsets.UTF_8)
+            val token = String(cipher.doFinal(Base64.decode(cipherText, Base64.NO_WRAP)), Charsets.UTF_8)
+            ReportCredential(server, token)
         }.getOrNull()
     }
 
@@ -81,6 +94,7 @@ class CredentialStore(context: Context) {
         private const val KEY_ALIAS = "report_token_key"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val TAG_BITS = 128
+        private val SERVER = stringPreferencesKey("server_url")
         private val CIPHER_TEXT = stringPreferencesKey("token_cipher")
         private val IV = stringPreferencesKey("token_iv")
         private val HINT = stringPreferencesKey("token_hint")

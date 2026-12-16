@@ -72,4 +72,5 @@ data class ExtractRecord(
     val payloadJson: String? = null,
     val gameVersion: String? = null,
     val appVersion: String,
+    val serverUrl: String? = null,
 )

@@ -18,6 +18,7 @@ data class SetupState(
     val root: Boolean? = null,
     val checkingRoot: Boolean = false,
     val overlay: Boolean = false,
+    val serverUrl: String = "",
     val input: String = "",
     val verifying: Boolean = false,
     val error: String? = null,
@@ -42,8 +43,11 @@ class SetupViewModel(private val container: AppContainer) : ViewModel() {
     init {
         viewModelScope.launch {
             val saved = container.credentials.hint.first() != null
-            val device = if (saved) container.settings.current().device else null
-            mutable.update { it.copy(device = device) }
+            if (saved) {
+                val device = container.settings.current().device
+                val server = container.credentials.serverUrl.first()
+                mutable.update { it.copy(device = device, serverUrl = server) }
+            }
         }
     }
 
@@ -63,21 +67,24 @@ class SetupViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** 记录手动填写的服务器地址。 */
+    fun onServerUrl(value: String) = mutable.update { it.copy(serverUrl = value, error = null) }
+
     /** 修改输入的凭证。 */
     fun onInput(value: String) = mutable.update { it.copy(input = value.trim(), error = null) }
 
     /** 验证并保存凭证。 */
     fun verify() {
-        val token = mutable.value.input
-        if (token.isEmpty() || mutable.value.verifying) return
+        val form = mutable.value
+        if (form.serverUrl.isBlank() || form.input.isEmpty() || form.verifying) return
         mutable.update { it.copy(verifying = true, error = null) }
         viewModelScope.launch {
-            when (val result = container.session.verifyAndSave(token)) {
+            when (val result = container.session.verifyAndSave(form.serverUrl, form.input)) {
                 is VerifyResult.Saved -> mutable.update { it.copy(verifying = false, device = result.device, input = "") }
                 VerifyResult.Invalid -> mutable.update {
                     it.copy(verifying = false, error = "凭证无效或已被作废。请让部落首领在管理端重新生成，再粘贴到这里。")
                 }
-                is VerifyResult.Unreachable -> mutable.update { it.copy(verifying = false, error = "${result.message}，凭证未保存，请稍后重试。") }
+                is VerifyResult.Unreachable -> mutable.update { it.copy(verifying = false, error = "${result.message}，设置未保存。") }
             }
         }
     }

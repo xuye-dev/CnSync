@@ -22,7 +22,7 @@ import cn.mycac.cnsync.ui.components.ButtonKind
 import cn.mycac.cnsync.ui.components.ButtonRow
 import cn.mycac.cnsync.ui.components.Chip
 import cn.mycac.cnsync.ui.components.CnButton
-import cn.mycac.cnsync.ui.components.InputBox
+import cn.mycac.cnsync.ui.components.ServerFields
 import cn.mycac.cnsync.ui.components.KeyValueClan
 import cn.mycac.cnsync.ui.components.KeyValueList
 import cn.mycac.cnsync.ui.components.KeyValueRow
@@ -96,16 +96,18 @@ fun SetupScreen(viewModel: SetupViewModel, onDone: () -> Unit) {
             StepCard(
                 3,
                 if (state.currentStep == 3) StepState.CURRENT else StepState.PENDING,
-                "填写上报凭证",
-                "由部落首领在管理端“国服上报设备”中生成，只显示一次。凭证只保存在本机，不会出现在记录里。",
+                "设置服务器与凭证",
+                "向部落首领获取服务器地址和上报凭证。请确认地址可信，再填写对应凭证。",
             ) {
-                InputBox(state.input, viewModel::onInput, "cnr_", error = state.error != null, masked = true)
+                ServerFields(state.serverUrl, viewModel::onServerUrl, state.input, viewModel::onInput, state.verifying, state.error != null)
                 Column(Modifier.padding(top = 8.dp)) {
                     ButtonRow {
-                        CnButton("从剪贴板粘贴", Modifier.weight(1f), ButtonKind.GHOST, small = true) {
+                        CnButton("粘贴凭证", Modifier.weight(1f), ButtonKind.GHOST, small = true, enabled = !state.verifying) {
                             pasteFromClipboard(context)?.let(viewModel::onInput)
                         }
-                        CnButton(if (state.verifying) "验证中…" else "验证并保存", Modifier.weight(1f), small = true, enabled = !state.verifying) {
+                        CnButton(if (state.verifying) "验证中…" else "验证并保存", Modifier.weight(1f), small = true,
+                            enabled = !state.verifying && state.serverUrl.isNotBlank() && state.input.isNotBlank(),
+                        ) {
                             viewModel.verify()
                         }
                     }
@@ -114,9 +116,11 @@ fun SetupScreen(viewModel: SetupViewModel, onDone: () -> Unit) {
             state.error?.let { Tip(it, TipKind.ERROR) }
         } else {
             val device = state.device!!
-            StepCard(3, StepState.DONE, "填写上报凭证", "凭证已验证并保存在本机。") { StatusText("✓ 已验证", true) }
+            StepCard(3, StepState.DONE, "设置服务器与凭证", "凭证已验证并保存在本机。") { StatusText("✓ 已验证", true) }
             SectionHeader("凭证信息")
             KeyValueList {
+                KeyValueRow("服务器", state.serverUrl)
+                ListDivider()
                 KeyValueRow("设备名称", device.name, bold = true)
                 ListDivider()
                 KeyValueRow("区服", device.clans.map { regionLabel(it.region) }.distinct().joinToString("、").ifEmpty { "国服" })

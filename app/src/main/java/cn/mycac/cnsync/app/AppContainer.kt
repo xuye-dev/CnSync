@@ -30,7 +30,7 @@ class AppContainer(context: Context) {
     val game = GameInfo(appContext)
     val extractor = ExtractorClient(appContext)
     val permissions = Permissions(appContext, extractor)
-    val api = ReportApi(BuildConfig.SERVER_URL, "CnSync/$appVersion")
+    val api = ReportApi("CnSync/$appVersion")
     val session = DeviceSession(api, credentials, settings)
     val workflow = ExtractionWorkflow(extractor, api, credentials, settings, records, ReportBuilder(appVersion), game, appVersion)
     val daily = cn.mycac.cnsync.sync.DailyPlan(appContext)

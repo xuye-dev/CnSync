@@ -1,5 +1,6 @@
 package cn.mycac.cnsync.data.network
 
+import cn.mycac.cnsync.data.credential.ReportCredential
 import cn.mycac.cnsync.model.ApiErrorDetail
 import cn.mycac.cnsync.model.ApiErrorEnvelope
 import cn.mycac.cnsync.model.AppJson
@@ -8,12 +9,26 @@ import cn.mycac.cnsync.model.ReportAccepted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+/** 规范化站点地址，明文仅限网络安全配置允许的本机调试地址。 */
+fun normalizeServerUrl(raw: String): String? {
+    val value = raw.trim()
+    if (value.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return null
+    if (!value.startsWith("https://", true) && !value.startsWith("http://", true)) return null
+    val authority = value.substringAfter("://").substringBefore('/')
+    if (authority.isBlank() || '@' in authority) return null
+    val url = value.toHttpUrlOrNull() ?: return null
+    if (url.query != null || url.fragment != null) return null
+    if (!url.isHttps && url.host != "localhost" && url.host != "127.0.0.1") return null
+    return url.toString().trimEnd('/').removeSuffix("/api/v1/reports").removeSuffix("/api/v1").trimEnd('/')
+}
 
 /** 上报接口调用结果。 */
 sealed interface ApiResult<out T> {
@@ -40,35 +55,35 @@ sealed interface ApiResult<out T> {
  *
  * 凭证只放在 Authorization 请求头，不记录请求日志。
  */
-class ReportApi(baseUrl: String, private val userAgent: String) {
+class ReportApi(private val userAgent: String) {
 
-    private val base = baseUrl.trimEnd('/') + "/api/v1/reports"
     private val client = OkHttpClient.Builder()
+        .followRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
     /** GET /reports/device：测试连接并取得设备名称与可上报部落。 */
-    suspend fun device(token: String): ApiResult<DeviceInfo> =
-        execute(request("/device", token).get().build(), DeviceInfo.serializer())
+    suspend fun device(credential: ReportCredential): ApiResult<DeviceInfo> =
+        execute(request("/device", credential).get().build(), DeviceInfo.serializer())
 
     /** POST /reports/members：上报成员名单。 */
-    suspend fun postMembers(token: String, body: String): ApiResult<ReportAccepted> =
-        execute(request("/members", token).post(body.toRequestBody(JSON)).build(), ReportAccepted.serializer())
+    suspend fun postMembers(credential: ReportCredential, body: String): ApiResult<ReportAccepted> =
+        execute(request("/members", credential).post(body.toRequestBody(JSON)).build(), ReportAccepted.serializer())
 
     /** POST /reports/war：上报部落战。 */
-    suspend fun postWar(token: String, body: String): ApiResult<ReportAccepted> =
-        execute(request("/war", token).post(body.toRequestBody(JSON)).build(), ReportAccepted.serializer())
+    suspend fun postWar(credential: ReportCredential, body: String): ApiResult<ReportAccepted> =
+        execute(request("/war", credential).post(body.toRequestBody(JSON)).build(), ReportAccepted.serializer())
 
     /** POST /reports/league：上报联赛。 */
-    suspend fun postLeague(token: String, body: String): ApiResult<ReportAccepted> =
-        execute(request("/league", token).post(body.toRequestBody(JSON)).build(), ReportAccepted.serializer())
+    suspend fun postLeague(credential: ReportCredential, body: String): ApiResult<ReportAccepted> =
+        execute(request("/league", credential).post(body.toRequestBody(JSON)).build(), ReportAccepted.serializer())
 
     /** 组装带凭证与客户端标识的请求。 */
-    private fun request(path: String, token: String) = Request.Builder()
-        .url(base + path)
-        .header("Authorization", "Bearer $token")
+    private fun request(path: String, credential: ReportCredential) = Request.Builder()
+        .url(credential.serverUrl + "/api/v1/reports" + path)
+        .header("Authorization", "Bearer ${credential.token}")
         .header("User-Agent", userAgent)
         .header("Accept", "application/json")
 

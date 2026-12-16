@@ -73,6 +73,14 @@ object FailureCatalog {
         "提取结果已保存在本机。请回到助手填写凭证后重新上传。",
     )
 
+    /** 保留旧站点的待重传记录，切回后仍可继续上传。 */
+    fun serverChanged(serverUrl: String?) = FailureInfo(
+        FailureStage.UPLOAD,
+        "server_changed",
+        if (serverUrl.isNullOrBlank()) "记录缺少服务器地址" else "上报服务器已更换",
+        if (serverUrl.isNullOrBlank()) "无法确认原服务器，请重新提取。" else "请切回原服务器后重试。要上传到当前服务器，请重新提取。",
+    )
+
     /** 上传阶段失败。 */
     fun upload(failure: ApiResult.Failure, clanTag: String?): FailureInfo {
         val detailType = failure.details.firstOrNull()?.type

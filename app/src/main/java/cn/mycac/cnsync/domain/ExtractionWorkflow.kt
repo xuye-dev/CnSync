@@ -15,6 +15,7 @@ import cn.mycac.cnsync.model.FailureInfo
 import cn.mycac.cnsync.model.LeagueSnapshot
 import cn.mycac.cnsync.model.MemberSnapshot
 import cn.mycac.cnsync.model.RecordStatus
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 
 /** 进度中的一步：done 为已完成，否则为进行中。 */
@@ -54,6 +55,7 @@ class ExtractionWorkflow(
             stats = result.stats,
             gameVersion = game.versionName(),
             appVersion = appVersion,
+            serverUrl = credentials.serverUrl.first(),
         )
         result.error?.let { return listOf(save(base.copy(failure = FailureCatalog.extract(it, result.detail)))) }
         val record = when (kind) {
@@ -151,13 +153,17 @@ class ExtractionWorkflow(
 
     /** 上传正文并按结果更新记录状态。 */
     private suspend fun upload(record: ExtractRecord, payload: String): ExtractRecord {
-        val token = credentials.token()
+        val credential = credentials.current()
             ?: return record.copy(status = RecordStatus.PENDING_RETRY, payloadJson = payload, failure = FailureCatalog.noCredential())
+        // 旧版没有记录目标站点，不能推定当前服务器就是原站点。
+        if (record.serverUrl != credential.serverUrl) {
+            return record.copy(status = RecordStatus.PENDING_RETRY, payloadJson = payload, failure = FailureCatalog.serverChanged(record.serverUrl))
+        }
         val attempt = record.copy(attempts = record.attempts + 1)
         val response = when (record.kind) {
-            ExtractKind.MEMBERS -> api.postMembers(token, payload)
-            ExtractKind.WAR -> api.postWar(token, payload)
-            ExtractKind.LEAGUE -> api.postLeague(token, payload)
+            ExtractKind.MEMBERS -> api.postMembers(credential, payload)
+            ExtractKind.WAR -> api.postWar(credential, payload)
+            ExtractKind.LEAGUE -> api.postLeague(credential, payload)
         }
         return when (response) {
             is ApiResult.Success -> attempt.copy(

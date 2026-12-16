@@ -82,7 +82,7 @@ fun ScheduleScreen(onBack: () -> Unit, onSetup: () -> Unit) {
         if (issue.isNotBlank()) Tip(issue, TipKind.ERROR)
         CnButton("保存计划", Modifier.fillMaxWidth()) {
             scope.launch {
-                if (enabled && app.credentials.token() == null) {
+                if (enabled && app.credentials.current() == null) {
                     issue = "请先配置上报凭证，再开启定时上传。"
                 } else if (!app.daily.save(draft)) {
                     issue = "计划尚未保存，请检查精确闹钟授权。"

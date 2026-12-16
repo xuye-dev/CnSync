@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 /** 设置页中只属于本页的临时状态。 */
 data class SettingsUi(
     val replacing: Boolean = false,
+    val serverUrl: String = "",
     val input: String = "",
     val verifying: Boolean = false,
     val error: String? = null,
@@ -27,15 +28,22 @@ data class SettingsUi(
 )
 
 /** 设置页状态。 */
-data class SettingsState(val settings: AppSettings = AppSettings(), val tokenHint: String? = null, val ui: SettingsUi = SettingsUi())
+data class SettingsState(
+    val settings: AppSettings = AppSettings(),
+    val tokenHint: String? = null,
+    val serverUrl: String = "",
+    val ui: SettingsUi = SettingsUi(),
+)
 
 /** 设置：凭证、服务器、悬浮按钮、权限、记录与版本。 */
 class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     private val ui = MutableStateFlow(SettingsUi())
 
-    val state: StateFlow<SettingsState> = combine(container.settings.settings, container.credentials.hint, ui) { settings, hint, local ->
-        SettingsState(settings, hint, local)
+    val state: StateFlow<SettingsState> = combine(
+        container.settings.settings, container.credentials.hint, container.credentials.serverUrl, ui,
+    ) { settings, hint, serverUrl, local ->
+        SettingsState(settings, hint, serverUrl, local)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
 
     /** 回到页面时刷新权限与游戏版本。 */
@@ -49,25 +57,32 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** 展开或收起更换凭证。 */
-    fun setReplacing(on: Boolean) = ui.update { it.copy(replacing = on, input = "", error = null) }
+    /** 编辑时只回填地址，凭证始终由用户重新提供。 */
+    fun setReplacing(on: Boolean) = ui.update {
+        it.copy(replacing = on, serverUrl = if (on) state.value.serverUrl else "", input = "", error = null)
+    }
+
+    /** 地址改动时清空已输入的凭证，避免误发到另一个站点。 */
+    fun onServerUrl(value: String) = ui.update {
+        if (it.serverUrl == value) it else it.copy(serverUrl = value, input = "", error = null)
+    }
 
     /** 修改输入的新凭证。 */
     fun onInput(value: String) = ui.update { it.copy(input = value.trim(), error = null) }
 
     /** 验证新凭证，通过后替换旧凭证。 */
     fun replace() {
-        val token = ui.value.input
-        if (token.isEmpty() || ui.value.verifying) return
+        val form = ui.value
+        if (form.serverUrl.isBlank() || form.input.isEmpty() || form.verifying) return
         ui.update { it.copy(verifying = true) }
         viewModelScope.launch {
-            when (val result = container.session.verifyAndSave(token)) {
+            when (val result = container.session.verifyAndSave(form.serverUrl, form.input)) {
                 is VerifyResult.Saved -> {
                     ui.update { it.copy(verifying = false, replacing = false, input = "") }
                     container.overlay.sync()
                 }
-                VerifyResult.Invalid -> ui.update { it.copy(verifying = false, error = "凭证无效或已被作废，旧凭证保持不变。") }
-                is VerifyResult.Unreachable -> ui.update { it.copy(verifying = false, error = "${result.message}，旧凭证保持不变。") }
+                VerifyResult.Invalid -> ui.update { it.copy(verifying = false, error = "凭证无效或已被作废，原设置保持不变。") }
+                is VerifyResult.Unreachable -> ui.update { it.copy(verifying = false, error = "${result.message}，原设置保持不变。") }
             }
         }
     }

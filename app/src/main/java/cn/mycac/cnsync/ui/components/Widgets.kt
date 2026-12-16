@@ -24,7 +24,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -86,17 +86,18 @@ fun StepCard(number: Int, state: StepState, title: String, body: String, content
 
 /** 单行输入框：等宽字体，聚焦为橙色描边，error 为红色描边；masked 时遮挡凭证中段。 */
 @Composable
-fun InputBox(value: String, onChange: (String) -> Unit, placeholder: String, error: Boolean = false, masked: Boolean = false) {
-    val state = rememberTextFieldState(value)
+fun InputBox(value: String, onChange: (String) -> Unit, placeholder: String, error: Boolean = false, masked: Boolean = false, enabled: Boolean = true) {
+    val state = remember { TextFieldState(value) }
     val latest by rememberUpdatedState(onChange)
     LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { latest(it) } }
     LaunchedEffect(value) { if (value != state.text.toString()) state.setTextAndPlaceCursorAtEnd(value) }
     val border = if (error) Palette.Lose else Palette.Fire2
     BasicTextField(
         state = state,
+        enabled = enabled,
         lineLimits = TextFieldLineLimits.SingleLine,
         outputTransformation = if (masked) TokenMask else null,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = if (masked) KeyboardType.Password else KeyboardType.Uri),
         textStyle = Type.Mono.copy(color = Palette.Ink),
         cursorBrush = SolidColor(Palette.Fire2),
         modifier = Modifier.fillMaxWidth().background(Palette.Bg2).border(1.dp, border).padding(horizontal = 12.dp, vertical = 11.dp),
@@ -105,6 +106,21 @@ fun InputBox(value: String, onChange: (String) -> Unit, placeholder: String, err
             inner()
         },
     )
+}
+
+/** 首次设置与更换服务器共用输入项，避免地址和凭证提示不一致。 */
+@Composable
+fun ServerFields(
+    serverUrl: String, onServerUrl: (String) -> Unit,
+    token: String, onToken: (String) -> Unit,
+    verifying: Boolean, error: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("服务器地址", style = Type.Small)
+        InputBox(serverUrl, onServerUrl, "请填写 HTTPS 地址", enabled = !verifying)
+        Text("上报凭证", style = Type.Small)
+        InputBox(token, onToken, "cnr_", error = error, masked = true, enabled = !verifying)
+    }
 }
 
 /** 凭证输入的遮挡显示：只露出前 8 位与后 5 位，长度不变。 */

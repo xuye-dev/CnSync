@@ -23,7 +23,7 @@ class OverlayController(private val context: Context, private val container: App
         scope.launch {
             val enabled = container.settings.current().overlayEnabled
             val ready = container.permissions.overlayGranted() &&
-                container.credentials.token() != null &&
+                container.credentials.current() != null &&
                 container.permissions.rootKnown() != false
             if (enabled && ready && !container.sync.state.value.running) start() else stop()
         }

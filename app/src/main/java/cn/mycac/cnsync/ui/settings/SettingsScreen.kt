@@ -29,7 +29,7 @@ import cn.mycac.cnsync.ui.components.ButtonRow
 import cn.mycac.cnsync.ui.components.CnButton
 import cn.mycac.cnsync.ui.components.CnSwitch
 import cn.mycac.cnsync.ui.components.ConfirmDialog
-import cn.mycac.cnsync.ui.components.InputBox
+import cn.mycac.cnsync.ui.components.ServerFields
 import cn.mycac.cnsync.ui.components.KeyValueClan
 import cn.mycac.cnsync.ui.components.KeyValueList
 import cn.mycac.cnsync.ui.components.KeyValueRow
@@ -73,19 +73,22 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 )
             }
 
-            SectionHeader("设备与凭证")
+            SectionHeader("服务器与设备")
             if (ui.replacing) {
                 Column(Modifier.fillMaxWidth().panel().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("新的上报凭证", style = Type.Small)
-                    InputBox(ui.input, viewModel::onInput, "cnr_", error = ui.error != null, masked = true)
-                    Text(ui.error ?: "由部落首领在管理端“国服上报设备”中生成，只显示一次。验证通过后替换旧凭证。", style = Type.Tiny.copy(color = if (ui.error != null) Palette.Lose else Palette.Muted))
+                    ServerFields(ui.serverUrl, viewModel::onServerUrl, ui.input, viewModel::onInput, ui.verifying, ui.error != null)
+                    Text(ui.error ?: "请核对服务器地址，并填写该服务器的凭证。验证通过后才会替换原设置。", style = Type.Tiny.copy(color = if (ui.error != null) Palette.Lose else Palette.Muted))
                     ButtonRow {
-                        CnButton("取消", Modifier.weight(1f), ButtonKind.GHOST, small = true) { viewModel.setReplacing(false) }
-                        CnButton(if (ui.verifying) "验证中…" else "验证并替换", Modifier.weight(1f), small = true, enabled = !ui.verifying) { viewModel.replace() }
+                        CnButton("取消", Modifier.weight(1f), ButtonKind.GHOST, small = true, enabled = !ui.verifying) { viewModel.setReplacing(false) }
+                        CnButton(if (ui.verifying) "验证中…" else "验证并保存", Modifier.weight(1f), small = true,
+                            enabled = !ui.verifying && ui.serverUrl.isNotBlank() && ui.input.isNotBlank(),
+                        ) { viewModel.replace() }
                     }
                 }
             } else {
                 KeyValueList {
+                    KeyValueRow("服务器地址", state.serverUrl.ifBlank { "未填写" })
+                    ListDivider()
                     KeyValueRow("设备名称", settings.device?.name ?: "未填写凭证", bold = true)
                     ListDivider()
                     KeyValueRow("上报凭证", state.tokenHint ?: "未填写")
@@ -94,21 +97,18 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         KeyValueClan("可上报部落", clan.name, clan.tag)
                     }
                     ListDivider()
-                    SettingRow(if (state.tokenHint == null) "填写凭证" else "更换凭证", "粘贴管理员新生成的凭证", onClick = { viewModel.setReplacing(true) })
+                    SettingRow("编辑服务器与凭证", "验证后保存到本机", onClick = { viewModel.setReplacing(true) })
                     if (state.tokenHint != null) {
                         ListDivider()
-                        SettingRow("清除凭证", "清除后不能上报，需重新填写", danger = true, onClick = { pending = Pending.CLEAR_CREDENTIAL })
+                        SettingRow("清除服务器与凭证", "清除后不能上报，需重新填写", danger = true, onClick = { pending = Pending.CLEAR_CREDENTIAL })
                     }
                 }
             }
 
-            SectionHeader("服务器")
-            KeyValueList {
-                KeyValueRow("地址", if (BuildConfig.USES_DEFAULT_SERVER) "本站（内置）" else BuildConfig.SERVER_URL)
-                ListDivider()
+            if (!ui.replacing && state.tokenHint != null) KeyValueList {
                 val last = settings.connection?.let { "上次：${it.message}" + if (it.ok) " · ${it.latencyMillis} 毫秒" else "" } ?: "尚未测试"
                 SettingRow("测试连接", last, trailing = {
-                    CnButton(if (ui.testing) "测试中" else "测试", kind = ButtonKind.GHOST, small = true, enabled = !ui.testing && state.tokenHint != null) {
+                    CnButton(if (ui.testing) "测试中" else "测试", kind = ButtonKind.GHOST, small = true, enabled = !ui.testing) {
                         viewModel.testConnection()
                     }
                 })
@@ -164,7 +164,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
 
         when (pending) {
             Pending.CLEAR_CREDENTIAL -> ConfirmDialog(
-                title = "清除上报凭证？",
+                title = "清除服务器地址和上报凭证？",
                 body = "清除后本机无法上报，悬浮按钮会隐藏。之后需要重新填写管理员生成的凭证。若设备不再使用，请同时让部落首领在管理端作废该凭证。",
                 confirm = "清除",
                 onConfirm = {

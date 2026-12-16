@@ -345,14 +345,17 @@ private fun RoundDetail(round: ViewedRound, teamSize: Int) {
 @Composable
 private fun Pending(record: ExtractRecord, retrying: Boolean, onDelete: () -> Unit, onRetry: () -> Unit) {
     val failure = record.failure
+    val hasServer = !record.serverUrl.isNullOrBlank()
     HeroCard(
         "PENDING · 上传阶段",
         failure?.title ?: "等待重新上传",
-        "${RecordPresenter.dayTime(record.createdAtMillis)} · 提取结果已保存在本机，可单独重新上传。",
+        "${RecordPresenter.dayTime(record.createdAtMillis)} · 提取结果已保存在本机。",
         alert = true,
     )
     KeyValueList {
         KeyValueRow("类型", record.kind.label)
+        ListDivider()
+        KeyValueRow("原服务器", record.serverUrl?.takeIf { it.isNotBlank() } ?: "未记录")
         record.clanTag?.let {
             ListDivider()
             KeyValueClan("部落", record.clanName ?: "", it)
@@ -374,10 +377,14 @@ private fun Pending(record: ExtractRecord, retrying: Boolean, onDelete: () -> Un
         ListDivider()
         KeyValueRow("最后错误", failure?.detail?.get("error") ?: failure?.title ?: "未知", Palette.Lose)
     }
-    Tip(failure?.message?.takeIf { failure.code in setOf("credential_missing", "rate_limited", "too_many_pending_reports") } ?: "提取时间较久的数据可能已过时，建议回到游戏重新提取。")
+    Tip(when {
+        !hasServer -> "此记录缺少原服务器地址，请回到游戏重新提取。"
+        failure != null && failure.code in setOf("server_changed", "credential_missing", "rate_limited", "too_many_pending_reports") -> failure.message
+        else -> "提取时间较久的数据可能已过时，建议回到游戏重新提取。"
+    })
     ButtonRow {
         CnButton("删除此记录", Modifier.weight(1f), ButtonKind.GHOST, onClick = onDelete)
-        CnButton(if (retrying) "上传中…" else "重新上传", Modifier.weight(1f), enabled = !retrying, onClick = onRetry)
+        if (hasServer) CnButton(if (retrying) "上传中…" else "重新上传", Modifier.weight(1f), enabled = !retrying, onClick = onRetry)
     }
 }
 
