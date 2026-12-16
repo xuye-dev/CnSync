@@ -1,0 +1,32 @@
+# 本地开发环境与构建产物
+.gradle/
+.kotlin/
+build/
+.cxx/
+.externalNativeBuild/
+local.properties
+.idea/
+*.iml
+captures/
+*.apk
+*.aab
+*.idsig
+/dist/
+/unsigned/
+/notes.md
+__pycache__/
+
+# 任何签名材料、设备配置和本地环境变量均不得提交
+keystore/
+keystore.properties
+signing.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+*.log
+/extractor/src/debug/
