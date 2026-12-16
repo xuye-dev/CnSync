@@ -110,10 +110,10 @@ fun AppNavigation(startAtSetup: Boolean, request: Destination?, onRequestHandled
                         onSchedule = { nav.navigate(Routes.SCHEDULE) },
                         onSettings = { nav.switchTab(Routes.SETTINGS) },
                         onProgress = { nav.navigate(Routes.PROGRESS) { launchSingleTop = true } },
-                        onSync = { preview ->
+                        onSync = {
                             if (!container.sync.state.value.running) {
                                 try {
-                                    SyncService.start(context, preview)
+                                    SyncService.start(context)
                                 } catch (_: IllegalStateException) {
                                     Toast.makeText(context, "系统未允许启动同步服务", Toast.LENGTH_LONG).show()
                                 }

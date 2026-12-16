@@ -28,8 +28,8 @@ android {
         applicationId = "cn.mycac.cnsync"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
         buildConfigField("boolean", "USES_DEFAULT_SERVER", (serverUrl == defaultServer).toString())
         // 内存结构最近一次核对时的国服游戏版本。

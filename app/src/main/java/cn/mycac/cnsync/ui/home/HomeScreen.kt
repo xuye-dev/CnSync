@@ -36,7 +36,7 @@ fun HomeScreen(
     onRecords: () -> Unit,
     onSchedule: () -> Unit,
     onSettings: () -> Unit,
-    onSync: (Boolean) -> Unit,
+    onSync: () -> Unit,
     onProgress: () -> Unit,
 ) {
     val app = appContainer()
@@ -102,13 +102,12 @@ fun HomeScreen(
                 if (sync.running || sync.result.isNotBlank()) {
                     SettingRow(if (sync.running) "同步正在进行" else "最近任务", if (sync.running) sync.messages[sync.stage] else sync.result, onClick = onProgress)
                 }
-                CnButton("只读预览 · 不上传", Modifier.fillMaxWidth(), ButtonKind.GHOST, small = true, enabled = !sync.running) { onSync(true) }
-                Text("同步和只读预览会重启游戏，联赛暂不自动同步。", style = Type.Tiny)
+                Text("同步会重启游戏。联赛自动同步功能将在 2027 年 1 月联赛期间更新。", style = Type.Tiny)
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 ButtonRow {
                     CnButton(if (sync.running) "查看同步进度" else "立即同步", Modifier.weight(1f)) {
-                        if (sync.running) onProgress() else onSync(false)
+                        if (sync.running) onProgress() else onSync()
                     }
                     CnButton(if (state.overlayEnabled) "关闭手动提取" else "手动提取", Modifier.weight(1f), ButtonKind.GHOST, enabled = !sync.running) {
                         if (state.hasCredential && state.permissions.overlay && state.permissions.root == true) viewModel.setOverlay(!state.overlayEnabled) else onSetup()
