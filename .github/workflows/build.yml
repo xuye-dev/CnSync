@@ -26,9 +26,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: 安装安卓开发工具
+      - name: 检查安卓开发工具
         run: |
-          sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "ndk;30.0.16248370"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.2/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/37.0.0/aapt" ||
+                ! -x "$ANDROID_HOME/ndk/30.0.16248370/ndk-build" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+              "platforms;android-37.2" "build-tools;37.0.0" "ndk;30.0.16248370"
+          fi
       - name: 编译调试包和未签名正式包
         run: |
           ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:assembleRelease

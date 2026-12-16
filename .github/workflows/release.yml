@@ -31,7 +31,9 @@ jobs:
           path: unsigned
       - name: 准备签名工具和发行说明
         run: |
-          sdkmanager "build-tools;37.0.0"
+          if [[ ! -x "$ANDROID_HOME/build-tools/37.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0"
+          fi
           echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
           python3 .github/release.py "$GITHUB_REF_NAME" > notes.md
       - name: 签名并核验证书、包名和版本
