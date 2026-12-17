@@ -25,8 +25,8 @@ android {
         applicationId = "cn.mycac.cnsync"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.0.5"
         // 内存结构最近一次核对时的国服游戏版本。
         buildConfigField("String", "VERIFIED_GAME_VERSION", "\"19.100.1\"")
     }

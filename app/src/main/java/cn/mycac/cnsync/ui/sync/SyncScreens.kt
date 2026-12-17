@@ -75,7 +75,7 @@ fun ScheduleScreen(onBack: () -> Unit, onSetup: () -> Unit) {
         listOf(
             "检查原状态" to "通过 root（超级权限）停止运行中的爱玩。",
             "同步成员" to "无论爱玩是否运行，都会重启游戏，再进入我的部落核对人数与首领。",
-            "读取部落战" to "打开部落对战日志，读取本场与最新历史详情。联赛自动化暂缓。",
+            "读取部落战" to "从对战日志读取最近一场部落战。参加联赛期间仍会补录，联赛轮次需手动提取。",
             "逐场上报" to "保留详情页快照，逐场上传，沿用服务器查重。",
             "恢复原状态" to "仅恢复同步前在运行的爱玩脚本，自动点击“开始运行”并核对状态。",
         ).forEachIndexed { index, (title, body) -> StepCard(index + 1, StepState.PENDING, title, body) }

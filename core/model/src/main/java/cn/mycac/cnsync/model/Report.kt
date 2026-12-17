@@ -162,6 +162,18 @@ data class DeviceClan(
     val tag: String,
     val name: String,
     val alias: String = "",
+    @SerialName("last_war") val lastWar: LastWar? = null,
+)
+
+/**
+ * 服务器已知的最近到期部落战。
+ * 未提供该信息时仍从游戏日志发现最近的战报。
+ */
+@Serializable
+data class LastWar(
+    @SerialName("opponent_tag") val opponentTag: String,
+    @SerialName("end_at") val endAt: String,
+    val status: String,
 )
 
 /** 上报成功响应：新批次 201，复用相同批次 200。 */

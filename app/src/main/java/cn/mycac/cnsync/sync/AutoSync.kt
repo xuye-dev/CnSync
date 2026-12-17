@@ -9,6 +9,7 @@ import cn.mycac.cnsync.extractor.SyncStep
 import cn.mycac.cnsync.model.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -193,7 +194,7 @@ class AutoSync(context: Context, private val app: AppContainer) {
     /** 保留唯一且已核对的本部落，不因其他缓存名单改变上报目标。 */
     private suspend fun collect(preview: Boolean): String {
         show(2, "正在核对成员")
-        val allowed = app.settings.current().device?.clans.orEmpty().map { it.tag }
+        val allowed = app.settings.current().device?.clans.orEmpty().associateBy { it.tag }
         var members = extractor.extract(ExtractKind.MEMBERS)
         if (members.members.isEmpty()) {
             delay(1200)
@@ -208,43 +209,74 @@ class AutoSync(context: Context, private val app: AppContainer) {
             check(receipt.status == RecordStatus.UPLOADED) { receipt.failure?.title ?: "成员上报失败" }
         }
         show(2, "${clan.clanName} · ${clan.displayedCount} 人" + if (preview) " · 核对通过" else " · 已上传")
+        val last = if (preview) null else allowed[clan.clanTag]?.lastWar
+        return collectWars(clan.clanTag, clan.displayedCount, last, preview)
+    }
+
+    /** 联赛只排除当前场次，始终从常规对战日志检查上一场部落战。 */
+    private suspend fun collectWars(tag: String, count: Int, last: LastWar?, preview: Boolean): String {
         show(3, "检查本部落联赛分组及当前场次")
-        if (inLeague(clan.clanTag)) return skipLeague(preview)
-        val before = readWars(clan.clanTag)
-        show(3, "从部落对战日志读取最新详情")
+        val inLeagueBefore = inLeague(tag)
+        val before = if (inLeagueBefore) emptyList() else readWars(tag)
+        show(3, "从常规对战日志读取最新详情")
         val detail = navigate(SyncStep.HISTORY, 24_000)
-        if (inLeague(clan.clanTag)) return skipLeague(preview)
-        var after = readWars(clan.clanTag)
-        if (detail && after.none { it.state == RoundState.WAR_ENDED }) {
+        val league = inLeagueBefore || inLeague(tag)
+        var after = if (detail || !league) readWars(tag) else emptyList()
+        val expectedEnd = last?.let { Instant.parse(it.endAt).epochSecond }
+        if (detail && after.none { it.state == RoundState.WAR_ENDED && it.endAtEpochSeconds >= (expectedEnd ?: 0L) }) {
             delay(1000)
-            after = readWars(clan.clanTag)
+            after = readWars(tag)
         }
         val now = System.currentTimeMillis() / 1000
-        val active = (before + after).filter { it.state != RoundState.WAR_ENDED && it.endAtEpochSeconds > now }
-        val history = if (detail) after.filter { it.state == RoundState.WAR_ENDED && it.endAtEpochSeconds <= now }
+        val active = if (league) emptyList() else (before + after).filter {
+            it.state != RoundState.WAR_ENDED && it.endAtEpochSeconds > now
+        }
+        val latest = if (detail) after.filter { it.state == RoundState.WAR_ENDED && it.endAtEpochSeconds <= now }
             .maxByOrNull { it.endAtEpochSeconds } else null
+        val matched = latest != null && last != null && latest.endAtEpochSeconds == expectedEnd &&
+            latest.opponent.tag == last.opponentTag
+        val history = when {
+            matched && last?.status in setOf("complete", "corrected", "pending") -> null
+            matched || expectedEnd == null || (latest != null && latest.endAtEpochSeconds > expectedEnd) -> latest
+            else -> null
+        }
         val wars = (active + listOfNotNull(history))
             .groupBy { setOf(it.clan.tag, it.opponent.tag) to it.endAtEpochSeconds }
             .values.map { copies -> copies.maxWith(compareBy({ it.state }, { it.attacks.size })) }
             .sortedBy { it.endAtEpochSeconds }
         check(wars.count { it.state != RoundState.WAR_ENDED } <= 1) { "当前场次有冲突，已停止上报" }
-        show(3, if (detail) "已打开最新详情" else "暂无可补录详情")
+        val note = when {
+            matched && last?.status == "pending" -> "上一场终局待审核"
+            matched && last?.status == "complete" -> "上一场已完整入库"
+            matched && last?.status == "corrected" -> "上一场已人工修正"
+            detail -> "已打开最新详情"
+            else -> "暂无可补录详情"
+        }
+        show(3, if (league) "联赛期间 · $note" else note)
         show(4, "核对 ${wars.size} 场部落战")
         val description = wars.joinToString("\n") {
-            val opponent = if (it.clan.tag == clan.clanTag) it.opponent else it.clan
-            "${it.state.label} · ${opponent.name} · ${it.attacks.size} 刀"
+            "${it.state.label} · ${it.opponent.name} · ${it.attacks.size} 刀"
         }
+        var pending = 0
         if (wars.isNotEmpty() && !preview) {
             val reports = app.workflow.submit(ExtractionResult(ExtractKind.WAR, wars = wars, stats = ScanStats(0, 0, wars.size)))
+            pending = reports.count { it.batchStatus == "pending" }
             val failed = reports.count { it.status != RecordStatus.UPLOADED }
             check(failed == 0) { "${reports.size} 场中 ${failed} 场未上传，详见记录" }
         }
-        show(4, description.ifEmpty { "未发现可同步的场次" })
-        check(!detail || after.isNotEmpty()) { "详情已打开但数据未完整加载，请稍后重试" }
-        return "${clan.displayedCount} 人 · 部落战 ${wars.size} 场" + if (preview) " · 未上传" else " · 已同步"
+        show(4, description.ifEmpty { note })
+        check(last?.status != "missing" || matched) { "上一场部落战终局未匹配，请打开对应详情手动提取" }
+        check(!detail || latest != null || (!league && after.isNotEmpty())) { "未读到已结束的部落战详情，请稍后重试" }
+        val outcome = when {
+            preview -> "未上传"
+            pending > 0 -> "$pending 场待审核"
+            wars.isEmpty() -> note
+            else -> "已同步"
+        }
+        return "$count 人 · 部落战 ${wars.size} 场 · $outcome" + if (league) " · 联赛需手动提取" else ""
     }
 
-    /** 只据本部落有效分组跳过联赛，分组异常时不推断为部落战。 */
+    /** 只据本部落有效分组判断联赛，分组异常时不推断为部落战。 */
     private suspend fun inLeague(tag: String): Boolean {
         val result = extractor.extract(ExtractKind.LEAGUE)
         if (result.error == ExtractError.NO_LEAGUE_DATA) {
@@ -257,19 +289,18 @@ class AutoSync(context: Context, private val app: AppContainer) {
         return group.groupState != GroupState.ENDED
     }
 
-    /** 已确认联赛时不进行联赛导航和上报。 */
-    private fun skipLeague(preview: Boolean): String {
-        show(3, "本部落正在参加联赛")
-        show(4, "首版跳过联赛")
-        return (if (preview) "成员已核对 · 未上传" else "成员已上传") + " · 跳过联赛"
-    }
-
     /** 区分没有场次与读取异常。 */
     private suspend fun readWars(tag: String): List<ClanWarSnapshot> {
         val result = extractor.extract(ExtractKind.WAR)
-        if (result.error == ExtractError.NO_WAR_DATA) return emptyList()
+        if (result.error == ExtractError.NO_WAR_DATA || result.error == ExtractError.WAR_IS_LEAGUE) return emptyList()
         check(result.error == null) { "对战数据尚未确认，停止本轮上报" }
-        return result.wars.filter { it.clan.tag == tag || it.opponent.tag == tag }
+        return result.wars.mapNotNull { war ->
+            when (tag) {
+                war.clan.tag -> war
+                war.opponent.tag -> war.copy(clan = war.opponent, opponent = war.clan)
+                else -> null
+            }
+        }
     }
 
     /** 记录未产生正常提取记录的自动化异常。 */
